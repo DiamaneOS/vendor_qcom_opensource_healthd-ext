@@ -24,6 +24,7 @@ cc_defaults {
     ],
 
     sanitize: {
+        cfi: true,
         integer_overflow: true,
         misc_undefined: ["bounds"],
     },
@@ -39,9 +40,6 @@ cc_binary {
     recovery: false,
     vendor: true,
     defaults: ["android.hardware.health-service.qti-defaults"],
-    sanitize: {
-        cfi: true,
-    },
     srcs: ["charge_limit.cpp"],
     init_rc: ["android.hardware.health-service.qti.rc"],
     overrides: ["charger"],
