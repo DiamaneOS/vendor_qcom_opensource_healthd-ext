@@ -22,13 +22,6 @@ constexpr const char* kChargeDisablePath = "/sys/class/qcom-battery/charge_disab
 constexpr const char* kStateProperty = "persist.vendor.charge_limit";
 }  // namespace
 
-bool ShouldPauseCharging(BatteryChargingPolicy policy, int level, bool paused) {
-    if (policy != BatteryChargingPolicy::LONG_LIFE) return false;
-    if (level >= kChargeLimitStop) return true;
-    if (level <= kChargeLimitResume) return false;
-    return paused;
-}
-
 bool ShouldRepeatPause(std::optional<bool> firmware_paused, bool charging, bool was_charging) {
     if (!firmware_paused.value_or(true)) return true;
     return charging && !was_charging;
@@ -36,6 +29,30 @@ bool ShouldRepeatPause(std::optional<bool> firmware_paused, bool charging, bool 
 
 bool LimitChosen(std::string_view copy) {
     return copy == "1";
+}
+
+ndk::ScopedAStatus ChargeLimitHealth::setChargeLimit(int percent) {
+    // Clamp to the valid range.
+    if (percent < 60) percent = 60;
+    if (percent > 90) percent = 90;
+    int stop = percent;
+    int resume = percent - 2;
+    if (resume < 0) resume = 0;
+    if (stop != chargeLimitStop_ || resume != chargeLimitResume_) {
+        LOG(INFO) << "Charge limit set to " << percent
+                  << " (stop=" << stop << ", resume=" << resume << ")";
+        chargeLimitStop_ = stop;
+        chargeLimitResume_ = resume;
+    }
+    // Apply immediately: re-evaluate whether we should be paused.
+    return update();
+}
+
+bool ChargeLimitHealth::ShouldPauseCharging(int level, bool paused) {
+    if (policy_ != BatteryChargingPolicy::LONG_LIFE) return false;
+    if (level >= chargeLimitStop_) return true;
+    if (level <= chargeLimitResume_) return false;
+    return paused;
 }
 
 namespace {
@@ -89,7 +106,7 @@ ndk::ScopedAStatus ChargeLimitHealth::getChargingPolicy(BatteryChargingPolicy* o
 }
 
 void ChargeLimitHealth::UpdateHealthInfo(HealthInfo* info) {
-    bool pause = ShouldPauseCharging(policy_, info->batteryLevel, paused_.value_or(false));
+    bool pause = ShouldPauseCharging(info->batteryLevel, paused_.value_or(false));
     // The kernel status is what the charger firmware does. The firmware can drop a pause.
     bool charging = info->batteryStatus == BatteryStatus::CHARGING;
     if (pause && paused_ == true) {
