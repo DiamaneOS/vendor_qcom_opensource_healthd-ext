@@ -14,13 +14,10 @@
 namespace aidl::android::hardware::health {
 
 // The charge limit, as on stock Fairphone OS. With the LONG_LIFE charging policy, charging pauses
-// when the level the user sees reaches kChargeLimitStop and resumes when it drops to
-// kChargeLimitResume, plugged in or not, through the charger firmware's charge_disable switch.
-constexpr int kChargeLimitStop = 80;
-constexpr int kChargeLimitResume = 78;
-
-// Whether charging should be paused now. |paused| is the current state, kept between the levels.
-bool ShouldPauseCharging(BatteryChargingPolicy policy, int level, bool paused);
+// when the level the user sees reaches chargeLimitStop_ and resumes when it drops to
+// chargeLimitResume_, plugged in or not, through the charger firmware's charge_disable switch.
+// Both limits are set via setChargeLimit() from the Settings app so the user can change them
+// at runtime.
 
 // Whether to set a pause again that the charger firmware dropped. charge_disable reading back 0
 // (|firmware_paused|) means it did. So does the battery starting to charge (|charging| after not
@@ -41,6 +38,7 @@ class ChargeLimitHealth : public Health {
 
     ndk::ScopedAStatus setChargingPolicy(BatteryChargingPolicy in_value) override;
     ndk::ScopedAStatus getChargingPolicy(BatteryChargingPolicy* out) override;
+    ndk::ScopedAStatus setChargeLimit(int percent) override;
 
   protected:
     void UpdateHealthInfo(HealthInfo* health_info) override;
@@ -54,6 +52,9 @@ class ChargeLimitHealth : public Health {
     // Whether the state is kept in persist.vendor.charge_limit, while Android runs.
     const bool keep_state_;
     BatteryChargingPolicy policy_ = BatteryChargingPolicy::DEFAULT;
+    // Charge limits set via setChargeLimit(). Default to 80/78 until changed.
+    int chargeLimitStop_ = 80;
+    int chargeLimitResume_ = 78;
     // What charge_disable holds. Unknown until a write succeeds, and again when the firmware
     // dropped a pause.
     std::optional<bool> paused_;
@@ -63,6 +64,8 @@ class ChargeLimitHealth : public Health {
     // Whether the battery charged during a pause at the last update.
     bool charging_while_paused_ = false;
     std::string saved_state_;
+
+    bool ShouldPauseCharging(int level, bool paused);
 };
 
 }  // namespace aidl::android::hardware::health
